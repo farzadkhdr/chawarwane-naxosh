@@ -28,6 +28,7 @@
         .top-bar h1 { font-size: 1.6rem; color: #38bdf8; }
         .clock { font-size: 1.3rem; color: #e2e8f0; font-weight: 700; }
         
+        /* ناوەندی شاشەکە */
         .center-stage {
             flex: 1;
             display: flex;
@@ -132,168 +133,23 @@
         document.getElementById('clock').innerText = now.toLocaleTimeString('en-US', { hour12: true });
     }, 1000);
 
-    // === دەنگی کوردی بۆ خوێندنەوەی ژمارەکان ===
-    // پێویستە پەڕگەی دەنگ لەگەڵ پڕۆژەکەدا هەبێت، بۆ نموونە: sounds/1.mp3 ... sounds/100.mp3
-    // یان دەتوانیت لینکی دەرەکی بەکاربهێنیت
-    
-    let audioQueue = [];
-    let isPlaying = false;
-
-    function playNumberSound(number, roomNumber) {
-        // زیادکردنی ژمارە و ژوور بۆ ڕیزی دەنگ
-        audioQueue.push({ number, roomNumber });
-        if (!isPlaying) {
-            playNextInQueue();
-        }
+    // دەنگی ئاگادارکردنەوە کاتێک دکتۆر نەخۆشێک قبوڵ دەکات
+    function playChime() {
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
+            osc.frequency.setValueAtTime(880, ctx.currentTime + 0.15); // A5
+            gain.gain.setValueAtTime(0.2, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.6);
+        } catch (e) {}
     }
-
-    function playNextInQueue() {
-        if (audioQueue.length === 0) {
-            isPlaying = false;
-            return;
-        }
-        isPlaying = true;
-        const { number, roomNumber } = audioQueue.shift();
-
-        // دەنگی سەرەتا (چایم)
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const chimeOsc = ctx.createOscillator();
-        const chimeGain = ctx.createGain();
-        chimeOsc.type = 'sine';
-        chimeOsc.frequency.setValueAtTime(587.33, ctx.currentTime);
-        chimeOsc.frequency.setValueAtTime(880, ctx.currentTime + 0.15);
-        chimeGain.gain.setValueAtTime(0.2, ctx.currentTime);
-        chimeGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
-        chimeOsc.connect(chimeGain);
-        chimeGain.connect(ctx.destination);
-        chimeOsc.start();
-        chimeOsc.stop(ctx.currentTime + 0.6);
-
-        // دوای چایم، دەنگی ژمارە لێدەدات
-        setTimeout(() => {
-            playKurdishNumber(number, roomNumber, () => {
-                playNextInQueue();
-            });
-        }, 700);
-    }
-
-    // خوێندنەوەی ژمارە بە کوردی بە بەکارهێنانی Web Speech API (بە زمانی عەرەبی/کوردی)
-    function playKurdishNumber(number, roomNumber, callback) {
-        // یەکەم جار هەوڵدەدەین دەنگی تۆمارکراو لێبدەین
-        // ئەگەر پەڕگەی دەنگ هەبوو، ئەوا لێی دەدەین
-        const audioPath = `sounds/${number}.mp3`;
-        const audio = new Audio(audioPath);
-        
-        audio.oncanplaythrough = () => {
-            audio.play().then(() => {
-                audio.onended = () => {
-                    // دواتر دەنگی ژوور
-                    playRoomSound(roomNumber, callback);
-                };
-            }).catch(() => {
-                // ئەگەر پەڕگەکە نەبوو، Web Speech بەکاربهێنە
-                speakWithWebSpeech(number, roomNumber, callback);
-            });
-        };
-        
-        audio.onerror = () => {
-            // ئەگەر پەڕگەکە نەبوو، Web Speech بەکاربهێنە
-            speakWithWebSpeech(number, roomNumber, callback);
-        };
-        
-        // دەستپێکردنی بارکردن
-        audio.load();
-    }
-
-    function playRoomSound(roomNumber, callback) {
-        const audioPath = `sounds/room_${roomNumber}.mp3`;
-        const audio = new Audio(audioPath);
-        
-        audio.oncanplaythrough = () => {
-            audio.play().then(() => {
-                audio.onended = callback;
-            }).catch(() => {
-                speakRoomWithWebSpeech(roomNumber, callback);
-            });
-        };
-        
-        audio.onerror = () => {
-            speakRoomWithWebSpeech(roomNumber, callback);
-        };
-        
-        audio.load();
-    }
-
-    // بەکارهێنانی Web Speech API وەک پشتبەستن
-    function speakWithWebSpeech(number, roomNumber, callback) {
-        if (!('speechSynthesis' in window)) {
-            callback();
-            return;
-        }
-
-        const utterance = new SpeechSynthesisUtterance();
-        utterance.lang = 'ar-SA'; // عەرەبی سعودی بۆ نزیکبوونەوە لە کوردی
-        utterance.rate = 0.9;
-        utterance.pitch = 1;
-        
-        // دەقی کوردی بۆ ژمارە
-        const kurdishNumber = numberToKurdish(number);
-        const kurdishRoom = `ژووری ${numberToKurdish(roomNumber)}`;
-        
-        utterance.text = `${kurdishNumber}، ${kurdishRoom}`;
-        
-        utterance.onend = callback;
-        utterance.onerror = callback;
-        
-        window.speechSynthesis.speak(utterance);
-    }
-
-    function speakRoomWithWebSpeech(roomNumber, callback) {
-        if (!('speechSynthesis' in window)) {
-            callback();
-            return;
-        }
-
-        const utterance = new SpeechSynthesisUtterance();
-        utterance.lang = 'ar-SA';
-        utterance.rate = 0.9;
-        utterance.text = `ژووری ${numberToKurdish(roomNumber)}`;
-        utterance.onend = callback;
-        utterance.onerror = callback;
-        window.speechSynthesis.speak(utterance);
-    }
-
-    // گۆڕینی ژمارە بۆ دەقی کوردی
-    function numberToKurdish(num) {
-        const ones = ['', 'یەک', 'دوو', 'سێ', 'چوار', 'پێنج', 'شەش', 'حەوت', 'هەشت', 'نۆ'];
-        const tens = ['', 'دە', 'بیست', 'سی', 'چل', 'پەنجا', 'شەست', 'حەفتا', 'هەشتا', 'نەوەد'];
-        const hundreds = ['', 'سەد', 'دوو سەد', 'سێ سەد', 'چوار سەد', 'پێنج سەد', 'شەش سەد', 'حەوت سەد', 'هەشت سەد', 'نۆ سەد'];
-        
-        if (num === 0) return 'سفر';
-        
-        let result = '';
-        
-        if (num >= 100) {
-            const h = Math.floor(num / 100);
-            result += hundreds[h] + ' و ';
-            num %= 100;
-        }
-        
-        if (num >= 10) {
-            const t = Math.floor(num / 10);
-            result += tens[t];
-            num %= 10;
-            if (num > 0) result += ' و ';
-        }
-        
-        if (num > 0) {
-            result += ones[num];
-        }
-        
-        return result.trim();
-    }
-
-    // === کۆتایی دەنگی کوردی ===
 
     onValue(ref(db, 'doctors'), (snap) => {
         doctors = snap.val() || {};
@@ -321,10 +177,7 @@
             const currentName = activeTicket ? activeTicket.patientName : 'چاوەڕوانی نەخۆش...';
 
             const changed = lastCurrentNumbers[docId] !== undefined && lastCurrentNumbers[docId] !== currentNum && currentNum > 0;
-            if (changed) {
-                // لێدانی دەنگ و خوێندنەوەی ژمارە بە کوردی
-                playNumberSound(currentNum, doc.room);
-            }
+            if (changed) playChime();
             lastCurrentNumbers[docId] = currentNum;
 
             const waitingPills = waitingTickets.slice(0, 5).map(t => `<span class="q-pill">#${t.number}</span>`).join('');
